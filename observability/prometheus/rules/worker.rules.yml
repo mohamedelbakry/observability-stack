@@ -1,0 +1,27 @@
+# Two rules for the worker. The queue-depth rule is what the test drives.
+groups:
+  - name: worker
+    interval: 5s
+    rules:
+      - alert: WorkerQueueBacklog
+        expr: worker_queue_depth{job="worker"} > 10
+        for: 15s
+        labels:
+          severity: warning
+          service: worker
+        annotations:
+          summary: "The worker queue is backing up"
+          description: "{{ $value }} jobs have been waiting for 15 seconds."
+
+      - alert: WorkerStalled
+        expr: |
+          rate(worker_jobs_processed_total{job="worker"}[2m]) == 0
+          and
+          worker_queue_depth{job="worker"} > 0
+        for: 30s
+        labels:
+          severity: critical
+          service: worker
+        annotations:
+          summary: "The worker has work to do but is not processing any"
+          description: "No jobs processed in two minutes with {{ $value }} queued."

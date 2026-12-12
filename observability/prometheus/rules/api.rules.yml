@@ -1,0 +1,27 @@
+# Two rules for the api service. Both are exercised by scripts/verify-alerts.sh.
+groups:
+  - name: api
+    interval: 5s
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 20s
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "The api service is not being scraped"
+          description: "Prometheus has failed to scrape {{ $labels.instance }} for 20 seconds."
+
+      - alert: ApiErrorRateHigh
+        expr: |
+          sum(rate(http_requests_total{job="api",status=~"5.."}[1m]))
+          /
+          sum(rate(http_requests_total{job="api"}[1m])) > 0.1
+        for: 15s
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "More than 10% of api requests are failing"
+          description: "The 5xx ratio is {{ $value | humanizePercentage }} over the last minute."

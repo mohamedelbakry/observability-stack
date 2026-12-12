@@ -1,0 +1,11 @@
+# A deliberately quiet configuration: alerts are grouped and accepted, with no
+# external receiver, so the stack sends nothing anywhere while you run it.
+route:
+  receiver: default
+  group_by: [alertname, service]
+  group_wait: 5s
+  group_interval: 10s
+  repeat_interval: 1h
+
+receivers:
+  - name: default

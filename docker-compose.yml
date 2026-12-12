@@ -1,0 +1,84 @@
+# The whole stack: two services to watch, Prometheus and Alertmanager for
+# metrics and alerts, Loki and Promtail for logs, Grafana for the dashboards.
+name: observability-stack
+
+services:
+  api:
+    build: ./services/api
+    environment:
+      SERVICE_NAME: api
+    ports:
+      - "8081:8000"
+
+  worker:
+    build: ./services/worker
+    environment:
+      SERVICE_NAME: worker
+    ports:
+      - "8082:8000"
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2h
+    volumes:
+      - ./observability/prometheus:/etc/prometheus:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - api
+      - worker
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:v0.29.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    volumes:
+      - ./observability/alertmanager:/etc/alertmanager:ro
+    ports:
+      - "9093:9093"
+
+  loki:
+    image: grafana/loki:3.6.23
+    command:
+      - -config.file=/etc/loki/loki-config.yml
+    volumes:
+      - ./observability/loki:/etc/loki:ro
+      - loki-data:/loki
+    ports:
+      - "3100:3100"
+
+  promtail:
+    image: grafana/promtail:3.6.11
+    command:
+      - -config.file=/etc/promtail/promtail-config.yml
+    volumes:
+      - ./observability/promtail:/etc/promtail:ro
+      # Read-only access to the Docker socket, so it can follow container logs.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - promtail-positions:/tmp
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    environment:
+      # Local defaults only. Override GF_SECURITY_ADMIN_PASSWORD in your shell.
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - loki
+
+volumes:
+  loki-data:
+  promtail-positions:
